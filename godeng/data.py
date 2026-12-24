@@ -95,7 +95,7 @@ def _record(user: str, assistant: str, source: str, license_name: str, kind: str
     )
 
 
-def build_examples(raw_dir: Path = RAW_DATA_DIR) -> list[TrainingExample]:
+def build_examples(raw_dir: Path = RAW_DATA_DIR, feedback_file: Path | None = None) -> list[TrainingExample]:
     """Make bidirectional translation/instruction examples, then exact-deduplicate them.
 
     No artificial articles are created here: the corpus does not contain enough
@@ -104,7 +104,14 @@ def build_examples(raw_dir: Path = RAW_DATA_DIR) -> list[TrainingExample]:
     """
     examples: list[TrainingExample] = []
     seen: set[tuple[str, str]] = set()
-    for english, nuer, source, license_name in english_nuer_pairs(raw_dir):
+    pairs = list(english_nuer_pairs(raw_dir))
+    if feedback_file is not None:
+        from .feedback import read_corrections
+
+        for record in read_corrections(feedback_file).values():
+            if record.get("status") == "approved" and record.get("training_permission") is True:
+                pairs.append((record["english"], record["nuer"], f"community correction {record['id']}", "Contributor permission for training"))
+    for english, nuer, source, license_name in pairs:
         # Translation and short writing requests teach the desired English → Nuer path.
         prompts = (
             (f"Translate this into Nuer: {english}", "translation"),

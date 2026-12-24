@@ -51,6 +51,26 @@ python -m godeng.translate "Grandmother brought fruit from the market."
 
 The command matches entries from your local bilingual corpus, ignoring capitalization and final punctuation. It also finds simple dictionary headwords such as `Holiday n`, and shows the original entry for context. If there is no match, it uses a trained adapter if available; otherwise it says a trained model is needed. Lookup does not train the model or learn automatically from chats. To incorporate reviewed data into model weights, prepare the data and retrain the adapter. The source corpus and adapter are not included in a fresh clone and must be provided separately. Translations need review by a Nuer speaker.
 
+## Improve translations with reviewed corrections
+
+Use corrections that you have permission to use for model training. Submit a translation, list pending entries, and ask a Nuer speaker to approve it:
+
+```bash
+python -m godeng.feedback submit --english "English text" --nuer "Nuer translation" --permission
+python -m godeng.feedback list
+python -m godeng.feedback approve CORRECTION_ID --reviewer "Reviewer name"
+```
+
+Approved corrections are available to the terminal translator immediately. They are also included the next time `godeng-prepare` runs. To incorporate them into model weights, prepare a new dataset and train a new adapter; preparation and training do not happen automatically:
+
+```bash
+python -m godeng.prepare --output-dir .data/artifacts/sft-reviewed
+python -m godeng.train --dataset-dir .data/artifacts/sft-reviewed --output-dir .data/artifacts/adapter-reviewed
+python -m godeng.translate --adapter-dir .data/artifacts/adapter-reviewed
+```
+
+The training command still starts from the base model and requires appropriate hardware; this workflow does not claim to update weights continuously. Feedback is stored locally in `.data/artifacts/feedback/corrections.jsonl`. Since this repository has no `.gitignore`, do not accidentally commit private feedback, data, or model files.
+
 ## Prepare the clean bilingual dataset
 
 ```powershell
