@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "godeng"
+version = "0.1.0"
+description = "Gɔdɛŋ: a locally served Nuer (Thok Naath) writing assistant"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "fastapi==0.115.8",
+  "uvicorn[standard]==0.34.0",
+  "pydantic==2.10.6",
+  "transformers==4.49.0",
+  "torch==2.6.0",
+  "peft==0.14.0",
+  "accelerate==1.4.0",
+  "datasets==3.3.2",
+  "trl==0.15.1",
+]
+
+[project.optional-dependencies]
+train-gpu = ["bitsandbytes==0.45.2"]
+dev = ["pytest==8.3.4"]
+
+[project.scripts]
+godeng-prepare = "godeng.prepare:main"
+godeng-train = "godeng.train:main"
+godeng-serve = "godeng.api:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.setuptools.packages.find]
+include = ["godeng*"]

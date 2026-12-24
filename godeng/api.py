@@ -1,0 +1,120 @@
+"""Local HTTP service for an already trained Gɔdɛŋ adapter."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+from .config import DEFAULT_ADAPTER_DIR, SYSTEM_PROMPT
+from .retrieval import VerifiedGlossary, grammar_reference, source_system_prompt
+
+
+class GenerationRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=4_000, description="English or Nuer writing request")
+    content_type: Literal["article", "post", "comment", "reply", "translation", "general"] = "general"
+    max_new_tokens: int = Field(default=300, ge=16, le=1_024)
+    temperature: float = Field(default=0.35, ge=0, le=1.5)
+
+
+class LocalGenerator:
+    def __init__(self, adapter_dir: Path) -> None:
+        try:
+            import torch
+            from peft import PeftModel
+            from transformers import AutoModelForCausalLM, AutoTokenizer
+        except ImportError as error:  # pragma: no cover - installation dependent
+            raise RuntimeError("Install runtime dependencies with python -m pip install -e .") from error
+        config_path = adapter_dir / "training_config.json"
+        if not config_path.exists():
+            raise RuntimeError(f"No trained adapter found at {adapter_dir}. Run godeng-train first.")
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        self.tokenizer = AutoTokenizer.from_pretrained(adapter_dir, use_fast=True)
+        if self.tokenizer.pad_token is None:
+            self.tokenizer.pad_token = self.tokenizer.eos_token
+        dtype = torch.bfloat16 if torch.cuda.is_available() else torch.float32
+        base = AutoModelForCausalLM.from_pretrained(config["base_model"], torch_dtype=dtype, device_map="auto" if torch.cuda.is_available() else None)
+        self.model = PeftModel.from_pretrained(base, adapter_dir).eval()
+        self.device = self.model.device
+        self.torch = torch
+
+    def generate(self, request: GenerationRequest, references: str) -> str:
+        task = f"Create a {request.content_type} in Nuer." if request.content_type != "general" else "Answer the request in Nuer."
+        user = f"{task}\nRequest: {request.prompt}\n\nVerified terminology (use only when it fits):\n{references}"
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+        inputs = self.tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, return_tensors="pt").to(self.device)
+        with self.torch.inference_mode():
+            generated = self.model.generate(
+                inputs,
+                max_new_tokens=request.max_new_tokens,
+                do_sample=request.temperature > 0,
+                temperature=max(request.temperature, 1e-5),
+                top_p=0.9,
+                pad_token_id=self.tokenizer.eos_token_id,
+                eos_token_id=self.tokenizer.eos_token_id,
+            )
+        return self.tokenizer.decode(generated[0][inputs.shape[-1] :], skip_special_tokens=True).strip()
+
+
+def create_app(adapter_dir: Path = DEFAULT_ADAPTER_DIR) -> FastAPI:
+    state: dict[str, object] = {}
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        state["glossary"] = VerifiedGlossary()
+        state["generator"] = LocalGenerator(adapter_dir)
+        yield
+
+    app = FastAPI(title="Gɔdɛŋ", description="A local Nuer writing assistant", version="0.1.0", lifespan=lifespan)
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ready", "name": "Gɔdɛŋ", "mode": "local"}
+
+    @app.get("/v1/glossary")
+    def glossary(query: str) -> dict[str, object]:
+        finder = state.get("glossary")
+        if not isinstance(finder, VerifiedGlossary):
+            raise HTTPException(503, "Model is starting")
+        return {"matches": [item.__dict__ for item in finder.search(query)]}
+
+    @app.get("/v1/grammar-reference")
+    def reference() -> dict[str, str]:
+        return {"content": grammar_reference()}
+
+    @app.get("/v1/source-system-prompt")
+    def source_prompt() -> dict[str, str]:
+        return {"content": source_system_prompt()}
+
+    @app.post("/v1/generate")
+    def generate(request: GenerationRequest) -> dict[str, str]:
+        generator, finder = state.get("generator"), state.get("glossary")
+        if not isinstance(generator, LocalGenerator) or not isinstance(finder, VerifiedGlossary):
+            raise HTTPException(503, "Model is starting")
+        answer = generator.generate(request, finder.context(request.prompt))
+        if not answer:
+            raise HTTPException(502, "The local model returned no text")
+        return {"text": answer, "language": "nuer", "model": "Gɔdɛŋ"}
+
+    return app
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Serve Gɔdɛŋ locally.")
+    parser.add_argument("--adapter-dir", type=Path, default=Path(os.environ.get("GODENG_ADAPTER_DIR", DEFAULT_ADAPTER_DIR)))
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    args = parser.parse_args()
+    import uvicorn
+
+    uvicorn.run(create_app(args.adapter_dir), host=args.host, port=args.port)
+
+
+if __name__ == "__main__":
+    main()

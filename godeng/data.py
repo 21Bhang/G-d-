@@ -1,0 +1,160 @@
+"""Deterministic, Unicode-safe conversion of the verified Nuer data to SFT records."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import unicodedata
+from collections import Counter
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Iterable
+
+from .config import RAW_DATA_DIR, SPLIT_SEED, SYSTEM_PROMPT
+
+SPACE = re.compile(r"\s+")
+
+
+@dataclass(frozen=True)
+class TrainingExample:
+    """One supervised chat exchange, with its provenance retained for audit."""
+
+    messages: list[dict[str, str]]
+    source: str
+    license: str
+    kind: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def clean_text(value: object) -> str:
+    """Preserve Nuer diacritics while removing only malformed spacing/control chars."""
+    if not isinstance(value, str):
+        return ""
+    value = unicodedata.normalize("NFC", value).replace("\u200b", " ")
+    value = "".join(char for char in value if char == "\n" or not unicodedata.category(char).startswith("C"))
+    return SPACE.sub(" ", value).strip()
+
+
+def read_json(path: Path) -> dict[str, Any]:
+    with path.open("r", encoding="utf-8") as handle:
+        payload = json.load(handle)
+    if not isinstance(payload, dict):
+        raise ValueError(f"{path} must contain a JSON object")
+    return payload
+
+
+def english_nuer_pairs(raw_dir: Path) -> Iterable[tuple[str, str, str, str]]:
+    """Yield (English, Nuer, source, licence) pairs from every bilingual JSON source."""
+    standard_sources = (
+        ("unified_dictionary.json", "dictionary", "Community contribution / Open Source"),
+        ("elb_vocabulary.json", "ELB vocabulary", "Open Source"),
+        ("elb_conversation.json", "ELB conversation", "Open Source"),
+        ("elb_grammar.json", "ELB grammar", "Open Source"),
+        ("elb_structures.json", "ELB structures", "Open Source"),
+        ("grammar.json", "ELB grammar duplicate", "Open Source"),
+        ("examples.json", "curated examples", "See examples metadata"),
+        ("asb_corpus.json", "African Storybook", "CC BY 4.0"),
+    )
+    for filename, source, fallback_license in standard_sources:
+        payload = read_json(raw_dir / filename)
+        rows = payload.get("entries", payload.get("examples", []))
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            english = clean_text(row.get("english", row.get("english_sentence")))
+            nuer = clean_text(row.get("nuer", row.get("nuer_sentence")))
+            license_name = clean_text(row.get("license")) or fallback_license
+            if english and nuer:
+                yield english, nuer, source, license_name
+
+    # The indexed dictionary stores its 2,676 entries under A–Z buckets.
+    indexed = read_json(raw_dir / "english_nuer_indexed.json")
+    for bucket in indexed.get("index", {}).values():
+        if not isinstance(bucket, list):
+            continue
+        for row in bucket:
+            if isinstance(row, dict):
+                english, nuer = clean_text(row.get("english")), clean_text(row.get("nuer"))
+                if english and nuer:
+                    yield english, nuer, "English–Nuer indexed dictionary", "Community contribution / Open Source"
+
+
+def _record(user: str, assistant: str, source: str, license_name: str, kind: str) -> TrainingExample:
+    return TrainingExample(
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user},
+            {"role": "assistant", "content": assistant},
+        ],
+        source=source,
+        license=license_name,
+        kind=kind,
+    )
+
+
+def build_examples(raw_dir: Path = RAW_DATA_DIR) -> list[TrainingExample]:
+    """Make bidirectional translation/instruction examples, then exact-deduplicate them.
+
+    No artificial articles are created here: the corpus does not contain enough
+    long-form Nuer text to honestly supervise article generation. A base instruct
+    model learns composition; this corpus teaches its Nuer terminology and style.
+    """
+    examples: list[TrainingExample] = []
+    seen: set[tuple[str, str]] = set()
+    for english, nuer, source, license_name in english_nuer_pairs(raw_dir):
+        # Translation and short writing requests teach the desired English → Nuer path.
+        prompts = (
+            (f"Translate this into Nuer: {english}", "translation"),
+            (f"Write this in Nuer: {english}", "writing"),
+        )
+        for prompt, kind in prompts:
+            key = (prompt.casefold(), nuer.casefold())
+            if key not in seen:
+                examples.append(_record(prompt, nuer, source, license_name, kind))
+                seen.add(key)
+    return examples
+
+
+def split_name(example: TrainingExample, validation_percent: int) -> str:
+    """Stable split by content, so reruns never move an example between splits."""
+    if not 0 < validation_percent < 100:
+        raise ValueError("validation_percent must be between 1 and 99")
+    answer = example.messages[-1]["content"]
+    digest = hashlib.sha256(f"{SPLIT_SEED}\0{answer}".encode("utf-8")).digest()[0]
+    return "validation" if digest % 100 < validation_percent else "train"
+
+
+def write_jsonl(
+    examples: Iterable[TrainingExample], target_dir: Path, validation_percent: int = 5, raw_data_dir: Path = RAW_DATA_DIR
+) -> dict[str, Any]:
+    target_dir.mkdir(parents=True, exist_ok=True)
+    handles = {
+        "train": (target_dir / "train.jsonl").open("w", encoding="utf-8"),
+        "validation": (target_dir / "validation.jsonl").open("w", encoding="utf-8"),
+    }
+    counts: Counter[str] = Counter()
+    sources: Counter[str] = Counter()
+    try:
+        for example in examples:
+            split = split_name(example, validation_percent)
+            handles[split].write(json.dumps(example.to_dict(), ensure_ascii=False) + "\n")
+            counts[split] += 1
+            sources[example.source] += 1
+    finally:
+        for handle in handles.values():
+            handle.close()
+    manifest = {
+        "format": "chat JSONL: messages / source / license / kind",
+        "counts": dict(counts),
+        "sources": dict(sources),
+        "validation_percent": validation_percent,
+        "normalization": "Unicode NFC; control characters removed; whitespace collapsed",
+        "raw_data_dir": str(raw_data_dir),
+        "input_files": [path.name for path in sorted(raw_data_dir.iterdir()) if path.is_file()],
+        "reference_documents": ["system_prompt.md", "THOK_NATH_GRAMMAR_RULES.md"],
+    }
+    (target_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return manifest

@@ -1,0 +1,29 @@
+.row {
+  display: flex;
+  margin-bottom: var(--space-3);
+}
+
+.rowUser {
+  justify-content: flex-end;
+}
+
+.rowAssistant {
+  justify-content: flex-start;
+}
+
+.bubbleUser {
+  max-width: 80%;
+  background: #343541;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  white-space: pre-wrap;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+}
+
+.assistant {
+  flex: 1;
+  max-width: 100%;
+  color: #fff;
+  padding: var(--space-3);
+}
