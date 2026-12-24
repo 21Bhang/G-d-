@@ -147,9 +147,41 @@ def split_name(example: TrainingExample, validation_percent: int) -> str:
     return "validation" if digest % 100 < validation_percent else "train"
 
 
+def grouped_split_names(examples: list[TrainingExample], validation_percent: int) -> list[str]:
+    """Group examples connected by the same English or Nuer text across splits."""
+    if not 0 < validation_percent < 100:
+        raise ValueError("validation_percent must be between 1 and 99")
+    parent: dict[str, str] = {}
+
+    def root(key: str) -> str:
+        parent.setdefault(key, key)
+        while parent[key] != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    pairs = []
+    for example in examples:
+        user = example.messages[1]["content"]
+        english = user.split(": ", 1)[-1]
+        left = "en:" + clean_text(english).casefold()
+        right = "nuer:" + clean_text(example.messages[2]["content"]).casefold()
+        left_root, right_root = root(left), root(right)
+        if left_root != right_root:
+            parent[max(left_root, right_root)] = min(left_root, right_root)
+        pairs.append(left)
+    result = []
+    for left in pairs:
+        digest = hashlib.sha256(f"{SPLIT_SEED}\0{root(left)}".encode("utf-8")).digest()
+        result.append("validation" if int.from_bytes(digest[:8], "big") % 100 < validation_percent else "train")
+    return result
+
+
 def write_jsonl(
     examples: Iterable[TrainingExample], target_dir: Path, validation_percent: int = 5, raw_data_dir: Path = RAW_DATA_DIR
 ) -> dict[str, Any]:
+    examples = list(examples)
+    assignments = grouped_split_names(examples, validation_percent)
     target_dir.mkdir(parents=True, exist_ok=True)
     handles = {
         "train": (target_dir / "train.jsonl").open("w", encoding="utf-8"),
@@ -158,8 +190,7 @@ def write_jsonl(
     counts: Counter[str] = Counter()
     sources: Counter[str] = Counter()
     try:
-        for example in examples:
-            split = split_name(example, validation_percent)
+        for example, split in zip(examples, assignments):
             handles[split].write(json.dumps(example.to_dict(), ensure_ascii=False) + "\n")
             counts[split] += 1
             sources[example.source] += 1
@@ -171,6 +202,7 @@ def write_jsonl(
         "counts": dict(counts),
         "sources": dict(sources),
         "validation_percent": validation_percent,
+        "split_policy": "Connected components of exact normalized English or Nuer text",
         "normalization": "Unicode NFC; control characters removed; whitespace collapsed",
         "raw_data_dir": str(raw_data_dir),
         "input_files": [path.name for path in sorted(raw_data_dir.iterdir()) if path.is_file()],
