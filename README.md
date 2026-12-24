@@ -135,6 +135,8 @@ Useful local endpoints:
 | `GET /v1/source-system-prompt` | Returns the supplied source prompt unchanged for review. |
 | `POST /v1/generate` | Generates a Nuer article, post, comment, reply, or translation. |
 
+For a follow-up, send up to 20 previous messages in `history`, oldest first, with `role` set to `user` or `assistant` and a `content` string. The caller holds the history; the server does not save it. The model context limit still applies.
+
 ## Data care
 
 - Gɔdɛŋ preserves source and licence information in each prepared record. Review and respect the source licences before publishing a trained adapter.

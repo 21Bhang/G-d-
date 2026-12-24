@@ -16,11 +16,17 @@ from .config import DEFAULT_ADAPTER_DIR, SYSTEM_PROMPT
 from .retrieval import VerifiedGlossary, grammar_reference, source_system_prompt
 
 
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4_000)
+
+
 class GenerationRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=4_000, description="English or Nuer writing request")
     content_type: Literal["article", "post", "comment", "reply", "translation", "general"] = "general"
     max_new_tokens: int = Field(default=300, ge=16, le=1_024)
     temperature: float = Field(default=0.35, ge=0, le=1.5)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=20, description="Previous messages, oldest first")
 
 
 def validate_context_length(input_tokens: int, output_tokens: int, model_limit: int | None, tokenizer_limit: int | None) -> None:
@@ -72,7 +78,9 @@ class LocalGenerator:
     def generate(self, request: GenerationRequest, references: str) -> str:
         task = f"Create a {request.content_type} in Nuer." if request.content_type != "general" else "Answer the request in Nuer."
         user = f"{task}\nRequest: {request.prompt}\n\nVerified terminology (use only when it fits):\n{references}"
-        messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+        messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+        messages.extend(message.model_dump() for message in request.history)
+        messages.append({"role": "user", "content": user})
         inputs = self.tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, return_tensors="pt").to(self.device)
         validate_context_length(inputs.shape[-1], request.max_new_tokens,
                                 getattr(self.model.config, "max_position_embeddings", None),
