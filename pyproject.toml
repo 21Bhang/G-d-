@@ -27,6 +27,7 @@ dev = ["pytest==8.3.4"]
 godeng-prepare = "godeng.prepare:main"
 godeng-train = "godeng.train:main"
 godeng-serve = "godeng.api:main"
+godeng-translate = "godeng.translate:main"
 
 [tool.setuptools.packages.find]
 include = ["godeng*"]

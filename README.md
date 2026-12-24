@@ -41,6 +41,16 @@ python -m pip install -e ".[train-gpu]"
 python -m pip install -e .
 ```
 
+## Try English-to-Nuer translation in the terminal
+
+With the Python environment activated, run `python -m godeng.translate` and type an English word or sentence. Type `quit` to exit. For a single request:
+
+```bash
+python -m godeng.translate "Grandmother brought fruit from the market."
+```
+
+The command returns exact matches from your local bilingual corpus, with their source. If no exact match exists, it uses a trained adapter if available; otherwise it says a trained model is needed. The source corpus and adapter are not included in a fresh clone and must be provided separately. Model-generated translations need review by a Nuer speaker.
+
 ## Prepare the clean bilingual dataset
 
 ```powershell
