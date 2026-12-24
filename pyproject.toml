@@ -21,7 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 train-gpu = ["bitsandbytes==0.45.2"]
-dev = ["pytest==8.3.4"]
+dev = ["pytest==8.3.4", "httpx==0.28.1"]
 
 [project.scripts]
 godeng-prepare = "godeng.prepare:main"
