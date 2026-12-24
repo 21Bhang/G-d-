@@ -25,6 +25,28 @@ def validate_raw_files(raw_dir: Path) -> None:
     missing = [name for name in REQUIRED_RAW_FILES if not (raw_dir / name).is_file()]
     if missing:
         raise FileNotFoundError(f"Missing raw data files in {raw_dir}: {', '.join(missing)}. Copy the original files into this folder or use --raw-dir.")
+    for name in REQUIRED_RAW_FILES:
+        path = raw_dir / name
+        if path.stat().st_size == 0:
+            raise ValueError(f"Raw data file is empty: {path}")
+        if path.suffix != ".json":
+            continue
+        try:
+            payload = read_json(path)
+        except (json.JSONDecodeError, UnicodeError, ValueError) as error:
+            raise ValueError(f"Invalid JSON in {path}: {error}") from error
+        if name == "english_nuer_indexed.json":
+            index = payload.get("index")
+            if not isinstance(index, dict) or not all(isinstance(bucket, list) for bucket in index.values()):
+                raise ValueError(f"{path}: index must be an object of lists")
+            rows = [row for bucket in index.values() for row in bucket]
+        else:
+            rows = payload.get("examples" if name == "examples.json" else "entries")
+        if not isinstance(rows, list) or not rows:
+            raise ValueError(f"{path}: expected a non-empty list of entries")
+        for position, row in enumerate(rows, 1):
+            if not isinstance(row, dict) or not clean_text(row.get("english", row.get("english_sentence"))) or not clean_text(row.get("nuer", row.get("nuer_sentence"))):
+                raise ValueError(f"{path}: entry {position} needs non-empty English and Nuer text")
 
 
 @dataclass(frozen=True)

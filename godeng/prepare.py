@@ -19,7 +19,7 @@ def main() -> None:
     args = parser.parse_args()
     try:
         validate_raw_files(args.raw_dir)
-    except FileNotFoundError as error:
+    except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from error
     manifest = write_jsonl(build_examples(args.raw_dir, args.feedback_file), args.output_dir, args.validation_percent, args.raw_dir)
     print(f"Prepared {sum(manifest['counts'].values()):,} examples in {args.output_dir}")
