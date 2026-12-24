@@ -11,3 +11,13 @@ class SplitLeakageTests(unittest.TestCase):
         splits = grouped_split_names(records, 20)
         self.assertEqual(len(set(splits[:3])), 1)
         self.assertEqual(splits, list(reversed(grouped_split_names(list(reversed(records)), 20))))
+
+    def test_story_pages_and_duplicate_sources_share_one_split(self):
+        first = _record("Translate this into Nuer: first", "one", "test", "test", "test")
+        second = _record("Translate this into Nuer: second", "two", "test", "test", "test")
+        other = _record("Translate this into Nuer: other", "three", "test", "test", "test")
+        first.provenance.append({"book_id": "story-1"})
+        second.provenance.extend([{"book_id": "story-1"}, {"book_id": "story-2"}])
+        other.provenance.append({"book_id": "story-2"})
+        for percent in (5, 20, 50, 90):
+            self.assertEqual(len(set(grouped_split_names([first, second, other], percent))), 1)

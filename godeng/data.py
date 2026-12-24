@@ -198,7 +198,7 @@ def split_name(example: TrainingExample, validation_percent: int) -> str:
 
 
 def grouped_split_names(examples: list[TrainingExample], validation_percent: int) -> list[str]:
-    """Group examples connected by the same English or Nuer text across splits."""
+    """Group examples sharing English, Nuer, or source story IDs across splits."""
     if not 0 < validation_percent < 100:
         raise ValueError("validation_percent must be between 1 and 99")
     parent: dict[str, str] = {}
@@ -219,6 +219,13 @@ def grouped_split_names(examples: list[TrainingExample], validation_percent: int
         left_root, right_root = root(left), root(right)
         if left_root != right_root:
             parent[max(left_root, right_root)] = min(left_root, right_root)
+        for provenance in example.provenance:
+            book_id = provenance.get("book_id")
+            if book_id:
+                story = "story:" + str(book_id)
+                left_root, story_root = root(left), root(story)
+                if left_root != story_root:
+                    parent[max(left_root, story_root)] = min(left_root, story_root)
         pairs.append(left)
     result = []
     for left in pairs:
@@ -252,7 +259,7 @@ def write_jsonl(
         "counts": dict(counts),
         "sources": dict(sources),
         "validation_percent": validation_percent,
-        "split_policy": "Connected components of exact normalized English or Nuer text",
+        "split_policy": "Connected components of exact normalized English, Nuer or story ID",
         "normalization": "Unicode NFC; control characters removed; whitespace collapsed",
         "raw_data_dir": str(raw_data_dir),
         "input_files": [path.name for path in sorted(raw_data_dir.iterdir()) if path.is_file()],
