@@ -3,12 +3,27 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from .config import DEFAULT_ADAPTER_DIR, DEFAULT_DATASET_DIR
 from .prepare import main as prepare_main
+
+
+def dataset_fingerprints(dataset_dir: Path) -> dict[str, str]:
+    fingerprints = {}
+    for name in ("train.jsonl", "validation.jsonl", "manifest.json"):
+        path = dataset_dir / name
+        if path.is_file():
+            digest = hashlib.sha256()
+            with path.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            fingerprints[name] = digest.hexdigest()
+    return fingerprints
 
 
 def _tokenize_chat(example: dict[str, Any], tokenizer: Any, max_length: int) -> dict[str, list[int]]:
@@ -104,7 +119,8 @@ def main() -> None:
         eval_dataset=tokenized["validation"],
         data_collator=DataCollatorForSeq2Seq(tokenizer=tokenizer, label_pad_token_id=-100, pad_to_multiple_of=8 if torch.cuda.is_available() else None),
     )
-    trainer.train()
+    result = trainer.train()
+    evaluation = trainer.evaluate()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     trainer.save_model(str(args.output_dir))
     tokenizer.save_pretrained(args.output_dir)
@@ -112,6 +128,20 @@ def main() -> None:
         json.dumps({"base_model": args.base_model, "max_length": args.max_length, "dataset_dir": str(args.dataset_dir)}, indent=2) + "\n",
         encoding="utf-8",
     )
+    manifest_path = args.dataset_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else None
+    experiment = {
+        "completed_at": datetime.now(timezone.utc).isoformat(),
+        "base_model": args.base_model,
+        "base_model_revision": getattr(model.config, "_commit_hash", None),
+        "settings": {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
+        "dataset_sha256": dataset_fingerprints(args.dataset_dir),
+        "dataset_manifest": manifest,
+        "training_metrics": result.metrics,
+        "evaluation_metrics": evaluation,
+        "torch_version": str(torch.__version__),
+    }
+    (args.output_dir / "experiment.json").write_text(json.dumps(experiment, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Saved Gɔdɛŋ adapter to {args.output_dir}")
 
 
