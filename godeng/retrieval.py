@@ -10,6 +10,7 @@ from .config import RAW_DATA_DIR
 from .data import clean_text, english_nuer_pairs
 
 WORD = re.compile(r"[^\W_]+", re.UNICODE)
+ENGLISH_STOPWORDS = frozenset("a an the and or of to in on for from with is are was were be this that it i we you he she they write create article post comment about please".split())
 
 
 def terms(text: str) -> set[str]:
@@ -34,6 +35,10 @@ class VerifiedGlossary:
 
     def search(self, query: str, limit: int = 10) -> list[Gloss]:
         query_terms = terms(query)
+        # Filter only when meaningful terms remain. Queries such as "the" may
+        # themselves be dictionary lookups and must remain searchable.
+        informative = query_terms - ENGLISH_STOPWORDS
+        query_terms = informative or query_terms
         ranked: list[tuple[int, Gloss]] = []
         for entry in self.entries:
             score = len(query_terms & terms(entry.english)) * 3 + len(query_terms & terms(entry.nuer))
