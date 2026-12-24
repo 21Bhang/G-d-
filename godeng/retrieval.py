@@ -45,14 +45,19 @@ class VerifiedGlossary:
         self.entries = tuple(entries.values())
 
     def search(self, query: str, limit: int = 10) -> list[Gloss]:
+        if limit <= 0:
+            return []
         query_terms = terms(query)
         # Filter only when meaningful terms remain. Queries such as "the" may
         # themselves be dictionary lookups and must remain searchable.
         informative = query_terms - ENGLISH_STOPWORDS
         query_terms = informative or query_terms
         ranked: list[tuple[int, Gloss]] = []
+        normalized_query = clean_text(query).casefold().strip(" .!?")
         for entry in self.entries:
             score = len(query_terms & terms(entry.english)) * 3 + len(query_terms & terms(entry.nuer))
+            if normalized_query and normalized_query in {entry.english.casefold().strip(" .!?"), entry.nuer.casefold().strip(" .!?")}:
+                score += 100
             if score:
                 ranked.append((score, entry))
         ranked.sort(key=lambda item: (-item[0], len(item[1].english)))
