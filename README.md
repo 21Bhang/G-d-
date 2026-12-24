@@ -15,7 +15,19 @@ The raw corpus is valuable but modest in size. It can teach a multilingual instr
 
 Use Python 3.11–3.13. (The installed Python 3.14 is intentionally not listed because stable PyTorch wheels may not be available for it.)
 
-Your virtual environment must itself use a supported Python version. If an existing `.venv` uses Python 3.14, make a separate environment rather than reusing it. In Git Bash on Windows:
+Your virtual environment must itself use a supported Python version. If an existing `.venv` uses Python 3.14, make a separate environment rather than reusing it. If `uv` is installed, run the following in Git Bash on Windows (the script downloads Python 3.12 if needed):
+
+```bash
+deactivate  # Only if another environment is active
+python setup_environment.py
+source .venv312/Scripts/activate
+python --version             # Confirm Python 3.12.x
+python -m pip install -e .
+```
+
+The script refuses to overwrite an existing `.venv312`. To use another location, pass `--path` with a new path. If `uv` is unavailable, install it with `python -m pip install --user uv` and reopen your terminal.
+
+Alternatively, if Python 3.12 is already installed:
 
 ```bash
 py -0p                       # Check installed Python versions
