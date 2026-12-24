@@ -25,21 +25,37 @@ class GenerationRequest(BaseModel):
 
 class LocalGenerator:
     def __init__(self, adapter_dir: Path) -> None:
+        config_path = adapter_dir / "training_config.json"
+        if not config_path.is_file():
+            raise RuntimeError(f"No trained adapter found at {adapter_dir}. Train one with godeng-train or specify --adapter-dir.")
+        try:
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            base_model = config["base_model"]
+            if not isinstance(base_model, str) or not base_model.strip():
+                raise ValueError("base_model must be a non-empty string")
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise RuntimeError(f"Invalid adapter training configuration {config_path}: {error}") from error
+        if not (adapter_dir / "adapter_config.json").is_file():
+            raise RuntimeError(f"Adapter configuration is missing in {adapter_dir}. Check the training output or select a complete adapter.")
+        if not any((adapter_dir / name).is_file() for name in ("adapter_model.safetensors", "adapter_model.bin")):
+            raise RuntimeError(f"Adapter weights are missing in {adapter_dir}. Check the training output or select a complete adapter.")
         try:
             import torch
             from peft import PeftModel
             from transformers import AutoModelForCausalLM, AutoTokenizer
         except ImportError as error:  # pragma: no cover - installation dependent
             raise RuntimeError("Install runtime dependencies with python -m pip install -e .") from error
-        config_path = adapter_dir / "training_config.json"
-        if not config_path.exists():
-            raise RuntimeError(f"No trained adapter found at {adapter_dir}. Run godeng-train first.")
-        config = json.loads(config_path.read_text(encoding="utf-8"))
-        self.tokenizer = AutoTokenizer.from_pretrained(adapter_dir, use_fast=True)
+        try:
+            self.tokenizer = AutoTokenizer.from_pretrained(adapter_dir, use_fast=True)
+        except (OSError, ValueError) as error:
+            raise RuntimeError(f"Could not load tokenizer from adapter {adapter_dir}: {error}") from error
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
         dtype = torch.bfloat16 if torch.cuda.is_available() else torch.float32
-        base = AutoModelForCausalLM.from_pretrained(config["base_model"], torch_dtype=dtype, device_map="auto" if torch.cuda.is_available() else None)
+        try:
+            base = AutoModelForCausalLM.from_pretrained(base_model, torch_dtype=dtype, device_map="auto" if torch.cuda.is_available() else None)
+        except (OSError, ValueError) as error:
+            raise RuntimeError(f"Could not load base model {base_model!r}; check the model name, network, or local cache: {error}") from error
         self.model = PeftModel.from_pretrained(base, adapter_dir).eval()
         self.device = self.model.device
         self.torch = torch
