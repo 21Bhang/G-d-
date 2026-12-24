@@ -107,6 +107,9 @@ First training downloads the selected base model. After that, the adapter and AP
 # NVIDIA GPU with enough VRAM for 4-bit Qwen 2.5 3B fine-tuning
 godeng-train --load-in-4bit --epochs 3
 
+# Short GPU smoke test; keep its output separate from your main adapter
+godeng-train --load-in-4bit --max-steps 2 --output-dir .data/artifacts/adapter-smoke
+
 # A smaller / different chat-template-compatible base model is also possible
 godeng-train --base-model Qwen/Qwen2.5-1.5B-Instruct --epochs 3
 ```

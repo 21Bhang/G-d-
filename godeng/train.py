@@ -50,6 +50,7 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--grad-accumulation", type=int, default=16)
     parser.add_argument("--max-length", type=int, default=768)
+    parser.add_argument("--max-steps", type=int, default=-1, help="Limit optimizer steps for a smoke test; -1 uses epochs.")
     parser.add_argument("--load-in-4bit", action="store_true", help="Requires bitsandbytes and an NVIDIA CUDA GPU.")
     args = parser.parse_args()
 
@@ -66,7 +67,7 @@ def main() -> None:
     try:
         import torch
         from datasets import load_dataset
-        from peft import LoraConfig, get_peft_model
+        from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
         from transformers import (
             AutoModelForCausalLM,
             AutoTokenizer,
@@ -78,15 +79,17 @@ def main() -> None:
     except ImportError as error:  # pragma: no cover - depends on a GPU environment
         raise SystemExit("Install training dependencies first: python -m pip install -e '.[train-gpu]'") from error
 
+    if args.load_in_4bit and not torch.cuda.is_available():
+        raise SystemExit("--load-in-4bit requires an NVIDIA CUDA GPU and CUDA-enabled PyTorch; none is available in this environment.")
     tokenizer = AutoTokenizer.from_pretrained(args.base_model, use_fast=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     model_kwargs: dict[str, Any] = {"torch_dtype": torch.bfloat16 if torch.cuda.is_available() else torch.float32}
     if args.load_in_4bit:
-        if not torch.cuda.is_available():
-            raise SystemExit("--load-in-4bit requires a CUDA GPU.")
         model_kwargs.update({"device_map": "auto", "quantization_config": BitsAndBytesConfig(load_in_4bit=True)})
     model = AutoModelForCausalLM.from_pretrained(args.base_model, **model_kwargs)
+    if args.load_in_4bit:
+        model = prepare_model_for_kbit_training(model)
     model.config.use_cache = False
     model = get_peft_model(model, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, target_modules="all-linear", task_type="CAUSAL_LM"))
 
@@ -99,6 +102,7 @@ def main() -> None:
     training_args = TrainingArguments(
         output_dir=str(args.output_dir / "checkpoints"),
         num_train_epochs=args.epochs,
+        max_steps=args.max_steps,
         learning_rate=args.learning_rate,
         per_device_train_batch_size=args.batch_size,
         per_device_eval_batch_size=args.batch_size,
