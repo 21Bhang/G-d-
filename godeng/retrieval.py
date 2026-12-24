@@ -2,19 +2,30 @@
 
 from __future__ import annotations
 
-import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
 from .config import RAW_DATA_DIR
 from .data import clean_text, english_nuer_pairs
 
-WORD = re.compile(r"[^\W_]+", re.UNICODE)
 ENGLISH_STOPWORDS = frozenset("a an the and or of to in on for from with is are was were be this that it i we you he she they write create article post comment about please".split())
 
 
 def terms(text: str) -> set[str]:
-    return {word.casefold() for word in WORD.findall(clean_text(text)) if len(word) > 1}
+    tokens: list[str] = []
+    current = ""
+    for char in clean_text(text).casefold():
+        category = unicodedata.category(char)
+        if category.startswith(("L", "N")) or (current and category.startswith("M")):
+            current += char
+        else:
+            if current:
+                tokens.append(current)
+            current = ""
+    if current:
+        tokens.append(current)
+    return {word for word in tokens if sum(unicodedata.category(char).startswith(("L", "N")) for char in word) > 1}
 
 
 @dataclass(frozen=True)

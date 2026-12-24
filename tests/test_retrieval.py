@@ -1,10 +1,15 @@
 import unittest
 from unittest.mock import patch
 
-from godeng.retrieval import VerifiedGlossary
+from godeng.retrieval import VerifiedGlossary, terms
 
 
 class RetrievalTests(unittest.TestCase):
+    def test_combining_marks_are_preserved_and_normalized(self):
+        self.assertEqual(terms("Ri\u0331a\u0331ng"), {"ri\u0331a\u0331ng"})
+        self.assertEqual(terms("a\u0308a"), terms("äa"))
+        self.assertNotEqual(terms("Ri\u0331a\u0331ng"), terms("Riang"))
+
     def test_common_words_do_not_drown_out_topic(self):
         rows = [("the house", "house", "test", "test"), ("peace", "peace-nuer", "test", "test")]
         with patch("godeng.retrieval.english_nuer_pairs", return_value=iter(rows)):
