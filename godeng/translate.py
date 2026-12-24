@@ -3,11 +3,30 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
 from .config import DEFAULT_ADAPTER_DIR, RAW_DATA_DIR
 from .data import clean_text, english_nuer_pairs
+
+PART_OF_SPEECH = re.compile(r"\s+(?:n|noun|v|verb|adj|adjective|adv|adverb|pron|pronoun|prep|preposition)\.?$", re.IGNORECASE)
+WORD_OR_SHORT_PHRASE = re.compile(r"^[^\W\d_]+(?:[ '-][^\W\d_]+){0,2}$", re.UNICODE)
+
+
+def lookup_key(text: str) -> str:
+    return clean_text(text).casefold().strip(" \t.!?")
+
+
+def dictionary_headwords(english: str, source: str) -> list[str]:
+    """Extract only clearly marked dictionary headwords, never words from sentences."""
+    if source not in {"dictionary", "English–Nuer indexed dictionary"}:
+        return []
+    stripped = PART_OF_SPEECH.sub("", clean_text(english))
+    candidates = [piece.strip() for piece in stripped.split(",")]
+    if not all(WORD_OR_SHORT_PHRASE.fullmatch(piece) for piece in candidates):
+        return []
+    return candidates
 
 
 class Translator:
@@ -15,10 +34,15 @@ class Translator:
         self.raw_dir = raw_dir
         self.adapter_dir = adapter_dir
         self.pairs: dict[str, list[tuple[str, str]]] = {}
+        self.headwords: dict[str, list[tuple[str, str]]] = {}
         for english, nuer, source, _ in english_nuer_pairs(raw_dir):
-            results = self.pairs.setdefault(clean_text(english).casefold(), [])
+            results = self.pairs.setdefault(lookup_key(english), [])
             if not any(answer == nuer for answer, _ in results):
                 results.append((nuer, source))
+            for word in dictionary_headwords(english, source):
+                entries = self.headwords.setdefault(lookup_key(word), [])
+                if not any(answer == nuer for answer, _ in entries):
+                    entries.append((nuer, f"{source}: {english}"))
         self.model = None
         self.glossary = None
 
@@ -26,9 +50,12 @@ class Translator:
         text = clean_text(text)
         if not text:
             return [], "Please enter English text."
-        matches = self.pairs.get(text.casefold(), [])
+        matches = self.pairs.get(lookup_key(text), [])
         if matches:
-            return matches, "Exact matches from the bilingual corpus"
+            return matches, "Matches from the bilingual corpus (ignoring capitalization and final punctuation)"
+        matches = self.headwords.get(lookup_key(text), [])
+        if matches:
+            return matches, "Dictionary headword matches; check context and meaning"
         if not (self.adapter_dir / "training_config.json").is_file():
             return [], "No exact match in the corpus. A trained model is required to translate new sentences."
         from .api import GenerationRequest, LocalGenerator

@@ -49,7 +49,7 @@ With the Python environment activated, run `python -m godeng.translate` and type
 python -m godeng.translate "Grandmother brought fruit from the market."
 ```
 
-The command returns exact matches from your local bilingual corpus, with their source. If no exact match exists, it uses a trained adapter if available; otherwise it says a trained model is needed. The source corpus and adapter are not included in a fresh clone and must be provided separately. Model-generated translations need review by a Nuer speaker.
+The command matches entries from your local bilingual corpus, ignoring capitalization and final punctuation. It also finds simple dictionary headwords such as `Holiday n`, and shows the original entry for context. If there is no match, it uses a trained adapter if available; otherwise it says a trained model is needed. Lookup does not train the model or learn automatically from chats. To incorporate reviewed data into model weights, prepare the data and retrain the adapter. The source corpus and adapter are not included in a fresh clone and must be provided separately. Translations need review by a Nuer speaker.
 
 ## Prepare the clean bilingual dataset
 
