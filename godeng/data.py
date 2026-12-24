@@ -14,6 +14,17 @@ from typing import Any, Iterable
 from .config import RAW_DATA_DIR, SPLIT_SEED, SYSTEM_PROMPT
 
 SPACE = re.compile(r"\s+")
+REQUIRED_RAW_FILES = (
+    "unified_dictionary.json", "elb_vocabulary.json", "elb_conversation.json", "elb_grammar.json",
+    "elb_structures.json", "grammar.json", "examples.json", "asb_corpus.json", "english_nuer_indexed.json",
+    "system_prompt.md", "THOK_NATH_GRAMMAR_RULES.md",
+)
+
+
+def validate_raw_files(raw_dir: Path) -> None:
+    missing = [name for name in REQUIRED_RAW_FILES if not (raw_dir / name).is_file()]
+    if missing:
+        raise FileNotFoundError(f"Missing raw data files in {raw_dir}: {', '.join(missing)}. Copy the original files into this folder or use --raw-dir.")
 
 
 @dataclass(frozen=True)
