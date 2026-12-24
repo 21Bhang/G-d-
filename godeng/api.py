@@ -23,6 +23,15 @@ class GenerationRequest(BaseModel):
     temperature: float = Field(default=0.35, ge=0, le=1.5)
 
 
+def validate_context_length(input_tokens: int, output_tokens: int, model_limit: int | None, tokenizer_limit: int | None) -> None:
+    limits = [value for value in (model_limit, tokenizer_limit) if isinstance(value, int) and 0 < value < 1_000_000]
+    if not limits:
+        raise ValueError("The model context limit is unknown; cannot safely generate.")
+    limit = min(limits)
+    if input_tokens + output_tokens > limit:
+        raise ValueError(f"Request needs {input_tokens + output_tokens} tokens but the model context limit is {limit}. Shorten the prompt or reduce max_new_tokens.")
+
+
 class LocalGenerator:
     def __init__(self, adapter_dir: Path) -> None:
         config_path = adapter_dir / "training_config.json"
@@ -65,6 +74,9 @@ class LocalGenerator:
         user = f"{task}\nRequest: {request.prompt}\n\nVerified terminology (use only when it fits):\n{references}"
         messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
         inputs = self.tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, return_tensors="pt").to(self.device)
+        validate_context_length(inputs.shape[-1], request.max_new_tokens,
+                                getattr(self.model.config, "max_position_embeddings", None),
+                                getattr(self.tokenizer, "model_max_length", None))
         with self.torch.inference_mode():
             generated = self.model.generate(
                 inputs,
@@ -113,7 +125,10 @@ def create_app(adapter_dir: Path = DEFAULT_ADAPTER_DIR) -> FastAPI:
         generator, finder = state.get("generator"), state.get("glossary")
         if not isinstance(generator, LocalGenerator) or not isinstance(finder, VerifiedGlossary):
             raise HTTPException(503, "Model is starting")
-        answer = generator.generate(request, finder.context(request.prompt))
+        try:
+            answer = generator.generate(request, finder.context(request.prompt))
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
         if not answer:
             raise HTTPException(502, "The local model returned no text")
         return {"text": answer, "language": "nuer", "model": "Gɔdɛŋ"}
