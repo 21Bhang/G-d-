@@ -7,7 +7,7 @@ import json
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -35,6 +35,7 @@ class TrainingExample:
     source: str
     license: str
     kind: str
+    provenance: list[dict[str, str]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -57,8 +58,18 @@ def read_json(path: Path) -> dict[str, Any]:
     return payload
 
 
-def english_nuer_pairs(raw_dir: Path) -> Iterable[tuple[str, str, str, str]]:
+def english_nuer_pairs(raw_dir: Path, include_provenance: bool = False) -> Iterable[tuple]:
     """Yield (English, Nuer, source, licence) pairs from every bilingual JSON source."""
+    def item(english: str, nuer: str, source: str, license_name: str, filename: str, row: dict) -> tuple:
+        base = (english, nuer, source, license_name)
+        if not include_provenance:
+            return base
+        provenance = {"file": filename, "source": source, "license": license_name}
+        for key in ("id", "book_id", "page", "topic_number", "row_number", "source", "url", "nuer_book_url", "english_book_url", "citation"):
+            value = row.get(key)
+            if isinstance(value, (str, int)) and str(value).strip():
+                provenance["original_source" if key == "source" else key] = str(value)
+        return base + (provenance,)
     standard_sources = (
         ("unified_dictionary.json", "dictionary", "Community contribution / Open Source"),
         ("elb_vocabulary.json", "ELB vocabulary", "Open Source"),
@@ -79,14 +90,14 @@ def english_nuer_pairs(raw_dir: Path) -> Iterable[tuple[str, str, str, str]]:
             nuer = clean_text(row.get("nuer", row.get("nuer_sentence")))
             license_name = clean_text(row.get("license")) or fallback_license
             if english and nuer:
-                yield english, nuer, source, license_name
+                yield item(english, nuer, source, license_name, filename, row)
                 if filename == "unified_dictionary.json":
                     alternatives = row.get("alternatives", [])
                     if isinstance(alternatives, list):
                         for alternate in alternatives:
                             alternate = clean_text(alternate)
                             if alternate and alternate != nuer:
-                                yield english, alternate, f"{source} alternative (entry {row.get('id', 'unknown')})", license_name
+                                yield item(english, alternate, f"{source} alternative (entry {row.get('id', 'unknown')})", license_name, filename, row)
 
     # The indexed dictionary stores its 2,676 entries under A–Z buckets.
     indexed = read_json(raw_dir / "english_nuer_indexed.json")
@@ -97,13 +108,13 @@ def english_nuer_pairs(raw_dir: Path) -> Iterable[tuple[str, str, str, str]]:
             if isinstance(row, dict):
                 english, nuer = clean_text(row.get("english")), clean_text(row.get("nuer"))
                 if english and nuer:
-                    yield english, nuer, "English–Nuer indexed dictionary", "Community contribution / Open Source"
+                    yield item(english, nuer, "English–Nuer indexed dictionary", "Community contribution / Open Source", "english_nuer_indexed.json", row)
                     alternatives = row.get("alternatives", [])
                     if isinstance(alternatives, list):
                         for alternate in alternatives:
                             alternate = clean_text(alternate)
                             if alternate and alternate != nuer:
-                                yield english, alternate, f"English–Nuer indexed dictionary alternative (entry {row.get('id', 'unknown')})", "Community contribution / Open Source"
+                                yield item(english, alternate, f"English–Nuer indexed dictionary alternative (entry {row.get('id', 'unknown')})", "Community contribution / Open Source", "english_nuer_indexed.json", row)
 
 
 def _record(user: str, assistant: str, source: str, license_name: str, kind: str) -> TrainingExample:
@@ -127,15 +138,17 @@ def build_examples(raw_dir: Path = RAW_DATA_DIR, feedback_file: Path | None = No
     model learns composition; this corpus teaches its Nuer terminology and style.
     """
     examples: list[TrainingExample] = []
-    seen: set[tuple[str, str]] = set()
-    pairs = list(english_nuer_pairs(raw_dir))
+    seen: dict[tuple[str, str], TrainingExample] = {}
+    pairs = list(english_nuer_pairs(raw_dir, include_provenance=True))
     if feedback_file is not None:
         from .feedback import read_corrections
 
         for record in read_corrections(feedback_file).values():
             if record.get("status") == "approved" and record.get("training_permission") is True:
-                pairs.append((record["english"], record["nuer"], f"community correction {record['id']}", "Contributor permission for training"))
-    for english, nuer, source, license_name in pairs:
+                pairs.append((record["english"], record["nuer"], f"community correction {record['id']}", "Contributor permission for training", {"source": "community correction", "id": record["id"], "reviewer": record["reviewer"]}))
+    for pair in pairs:
+        english, nuer, source, license_name = pair[:4]
+        provenance = pair[4] if len(pair) > 4 else {"source": source, "license": license_name}
         # Translation and short writing requests teach the desired English → Nuer path.
         prompts = (
             (f"Translate this into Nuer: {english}", "translation"),
@@ -144,8 +157,12 @@ def build_examples(raw_dir: Path = RAW_DATA_DIR, feedback_file: Path | None = No
         for prompt, kind in prompts:
             key = (prompt.casefold(), nuer.casefold())
             if key not in seen:
-                examples.append(_record(prompt, nuer, source, license_name, kind))
-                seen.add(key)
+                example = _record(prompt, nuer, source, license_name, kind)
+                example.provenance.append(provenance)
+                examples.append(example)
+                seen[key] = example
+            elif provenance not in seen[key].provenance:
+                seen[key].provenance.append(provenance)
     return examples
 
 
