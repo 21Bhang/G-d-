@@ -131,8 +131,13 @@ Useful local endpoints:
 
 ## Verify the preparation code
 
-```powershell
-python -m pytest -q
+In Git Bash, activate the Python 3.12 environment and run the dataset tests:
+
+```bash
+source .venv312/Scripts/activate
+python -m unittest discover -s tests -p 'test_dataset.py' -v
 ```
+
+To run all tests, use `python -m unittest discover -s tests -v`. The dataset tests require the local `.data/raw` files. Use a module name with `python -m`, not a path such as `tests/test_dataset.py`.
 
 Model preparation, training, retrieval, and serving live in the Python `godeng/` package.
