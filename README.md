@@ -15,6 +15,19 @@ The raw corpus is valuable but modest in size. It can teach a multilingual instr
 
 Use Python 3.11–3.13. (The installed Python 3.14 is intentionally not listed because stable PyTorch wheels may not be available for it.)
 
+Your virtual environment must itself use a supported Python version. If an existing `.venv` uses Python 3.14, make a separate environment rather than reusing it. In Git Bash on Windows:
+
+```bash
+py -0p                       # Check installed Python versions
+py -3.12 -m venv .venv312    # Requires Python 3.12 to be installed
+source .venv312/Scripts/activate
+python --version             # Confirm Python 3.12.x
+python -m pip install --upgrade pip
+python -m pip install -e '.[train-gpu]'
+```
+
+If `py -3.12` is unavailable, install Python 3.12 first and rerun these commands. Use `deactivate` before switching from an existing environment.
+
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -92,4 +105,4 @@ Useful local endpoints:
 python -m pytest -q
 ```
 
-The former TypeScript/Vite learning interface is still present under `src/` for reference, but model preparation, training, retrieval, and serving now live in the Python `godeng/` package.
+Model preparation, training, retrieval, and serving live in the Python `godeng/` package.
