@@ -69,6 +69,13 @@ def english_nuer_pairs(raw_dir: Path) -> Iterable[tuple[str, str, str, str]]:
             license_name = clean_text(row.get("license")) or fallback_license
             if english and nuer:
                 yield english, nuer, source, license_name
+                if filename == "unified_dictionary.json":
+                    alternatives = row.get("alternatives", [])
+                    if isinstance(alternatives, list):
+                        for alternate in alternatives:
+                            alternate = clean_text(alternate)
+                            if alternate and alternate != nuer:
+                                yield english, alternate, f"{source} alternative (entry {row.get('id', 'unknown')})", license_name
 
     # The indexed dictionary stores its 2,676 entries under A–Z buckets.
     indexed = read_json(raw_dir / "english_nuer_indexed.json")
@@ -80,6 +87,12 @@ def english_nuer_pairs(raw_dir: Path) -> Iterable[tuple[str, str, str, str]]:
                 english, nuer = clean_text(row.get("english")), clean_text(row.get("nuer"))
                 if english and nuer:
                     yield english, nuer, "English–Nuer indexed dictionary", "Community contribution / Open Source"
+                    alternatives = row.get("alternatives", [])
+                    if isinstance(alternatives, list):
+                        for alternate in alternatives:
+                            alternate = clean_text(alternate)
+                            if alternate and alternate != nuer:
+                                yield english, alternate, f"English–Nuer indexed dictionary alternative (entry {row.get('id', 'unknown')})", "Community contribution / Open Source"
 
 
 def _record(user: str, assistant: str, source: str, license_name: str, kind: str) -> TrainingExample:
