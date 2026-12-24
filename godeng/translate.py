@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .config import DEFAULT_ADAPTER_DIR, RAW_DATA_DIR
 from .data import clean_text, english_nuer_pairs
+from .feedback import DEFAULT_FEEDBACK, read_corrections
 
 PART_OF_SPEECH = re.compile(r"\s+(?:n|noun|v|verb|adj|adjective|adv|adverb|pron|pronoun|prep|preposition)\.?$", re.IGNORECASE)
 WORD_OR_SHORT_PHRASE = re.compile(r"^[^\W\d_]+(?:[ '-][^\W\d_]+){0,2}$", re.UNICODE)
@@ -30,9 +31,10 @@ def dictionary_headwords(english: str, source: str) -> list[str]:
 
 
 class Translator:
-    def __init__(self, raw_dir: Path = RAW_DATA_DIR, adapter_dir: Path = DEFAULT_ADAPTER_DIR) -> None:
+    def __init__(self, raw_dir: Path = RAW_DATA_DIR, adapter_dir: Path = DEFAULT_ADAPTER_DIR, feedback_file: Path = DEFAULT_FEEDBACK) -> None:
         self.raw_dir = raw_dir
         self.adapter_dir = adapter_dir
+        self.feedback_file = feedback_file
         self.pairs: dict[str, list[tuple[str, str]]] = {}
         self.headwords: dict[str, list[tuple[str, str]]] = {}
         for english, nuer, source, _ in english_nuer_pairs(raw_dir):
@@ -50,6 +52,11 @@ class Translator:
         text = clean_text(text)
         if not text:
             return [], "Please enter English text."
+        approved = [(item["nuer"], f"community correction, reviewed by {item['reviewer']}")
+                    for item in read_corrections(self.feedback_file).values()
+                    if item.get("status") == "approved" and lookup_key(item["english"]) == lookup_key(text)]
+        if approved:
+            return approved, "Reviewed community translation"
         matches = self.pairs.get(lookup_key(text), [])
         if matches:
             return matches, "Matches from the bilingual corpus (ignoring capitalization and final punctuation)"
@@ -84,11 +91,12 @@ def main() -> None:
     parser.add_argument("text", nargs="?", help="English word or sentence; omit for an interactive session")
     parser.add_argument("--raw-dir", type=Path, default=RAW_DATA_DIR)
     parser.add_argument("--adapter-dir", type=Path, default=DEFAULT_ADAPTER_DIR)
+    parser.add_argument("--feedback-file", type=Path, default=DEFAULT_FEEDBACK)
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     try:
-        translator = Translator(args.raw_dir, args.adapter_dir)
+        translator = Translator(args.raw_dir, args.adapter_dir, args.feedback_file)
         if args.text is not None:
             if not show(translator, args.text):
                 raise SystemExit(1)
