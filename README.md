@@ -85,6 +85,8 @@ The training command still starts from the base model and requires appropriate h
 
 ## Prepare the clean bilingual dataset
 
+The raw files are not tracked in Git. On a fresh clone, copy the original data into `.data/raw/`, preserving the filenames: `unified_dictionary.json`, `english_nuer_indexed.json`, `examples.json`, `grammar.json`, `asb_corpus.json`, `elb_vocabulary.json`, `elb_conversation.json`, `elb_grammar.json`, `elb_structures.json`, `system_prompt.md`, and `THOK_NATH_GRAMMAR_RULES.md`. Alternatively, supply their directory with `--raw-dir PATH`. Preparation checks for missing files before writing output.
+
 ```powershell
 godeng-prepare
 # or: python -m godeng.prepare
