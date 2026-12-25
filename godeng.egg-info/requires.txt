@@ -1,0 +1,15 @@
+fastapi==0.115.8
+uvicorn[standard]==0.34.0
+pydantic==2.10.6
+transformers==4.49.0
+torch==2.6.0
+peft==0.14.0
+accelerate==1.4.0
+datasets==3.3.2
+trl==0.15.1
+
+[dev]
+pytest==8.3.4
+
+[train-gpu]
+bitsandbytes==0.45.2

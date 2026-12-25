@@ -1,0 +1,18 @@
+Metadata-Version: 2.4
+Name: godeng
+Version: 0.1.0
+Summary: Gɔdɛŋ: a locally served Nuer writing assistant
+Requires-Python: <3.14,>=3.11
+Requires-Dist: fastapi==0.115.8
+Requires-Dist: uvicorn[standard]==0.34.0
+Requires-Dist: pydantic==2.10.6
+Requires-Dist: transformers==4.49.0
+Requires-Dist: torch==2.6.0
+Requires-Dist: peft==0.14.0
+Requires-Dist: accelerate==1.4.0
+Requires-Dist: datasets==3.3.2
+Requires-Dist: trl==0.15.1
+Provides-Extra: train-gpu
+Requires-Dist: bitsandbytes==0.45.2; extra == "train-gpu"
+Provides-Extra: dev
+Requires-Dist: pytest==8.3.4; extra == "dev"

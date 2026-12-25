@@ -1,0 +1,4 @@
+[console_scripts]
+godeng-prepare = godeng.prepare:main
+godeng-serve = godeng.api:main
+godeng-train = godeng.train:main
