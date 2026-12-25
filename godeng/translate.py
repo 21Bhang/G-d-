@@ -61,7 +61,7 @@ class Translator:
         source_field, target_field = ("english", "nuer") if direction == "en-nuer" else ("nuer", "english")
         approved = [(item[target_field], f"community correction, reviewed by {item['reviewer']}")
                     for item in read_corrections(self.feedback_file).values()
-                    if item.get("status") == "approved" and lookup_key(item[source_field]) == lookup_key(text)]
+                    if item.get("status") == "approved" and item.get("kind", "translation") == "translation" and lookup_key(item[source_field]) == lookup_key(text)]
         if approved:
             return approved, "Reviewed community translation"
         matches = (self.pairs if direction == "en-nuer" else self.reverse_pairs).get(lookup_key(text), [])

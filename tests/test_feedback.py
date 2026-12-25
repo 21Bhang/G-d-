@@ -29,6 +29,19 @@ class FeedbackTests(unittest.TestCase):
                 self.assertEqual(len(examples), 3)
                 self.assertEqual(examples[0].messages[-1]["content"], "Malɛ")
 
+    def test_approved_writing_is_not_mislabeled_translation(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "feedback.jsonl"
+            record = submit(path, "Write a post about peace", "Nuer text", True, kind="post")
+            approve(path, record, "reviewer")
+            with patch("godeng.data.english_nuer_pairs", return_value=iter([])):
+                examples = build_examples(root, path)
+            self.assertEqual(len(examples), 1)
+            self.assertEqual(examples[0].kind, "writing_post")
+            with patch("godeng.translate.english_nuer_pairs", return_value=iter([])):
+                self.assertFalse(Translator(root, root, path).translate("Write a post about peace")[0])
+
 
 if __name__ == "__main__":
     unittest.main()

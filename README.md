@@ -77,6 +77,8 @@ python -m godeng.feedback approve CORRECTION_ID --reviewer "Reviewer name"
 
 Approved corrections are available to the terminal translator immediately. They are also included the next time `godeng-prepare` runs. To incorporate them into model weights, prepare a new dataset and train a new adapter; preparation and training do not happen automatically:
 
+For a community-reviewed writing example, use `submit --kind article` (or `post` or `comment`), put the writing request in `--english`, the Nuer response in `--nuer`, and include `--permission`. After review and approval it is included as a writing instruction, not as a translation. Actual licensed examples and Nuer-speaker review are still needed.
+
 ```bash
 python -m godeng.prepare --output-dir .data/artifacts/sft-reviewed
 python -m godeng.train --dataset-dir .data/artifacts/sft-reviewed --output-dir .data/artifacts/adapter-reviewed
