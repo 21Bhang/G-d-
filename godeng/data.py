@@ -257,7 +257,8 @@ def grouped_split_names(examples: list[TrainingExample], validation_percent: int
 
 
 def write_jsonl(
-    examples: Iterable[TrainingExample], target_dir: Path, validation_percent: int = 5, raw_data_dir: Path = RAW_DATA_DIR
+    examples: Iterable[TrainingExample], target_dir: Path, validation_percent: int = 5, raw_data_dir: Path = RAW_DATA_DIR,
+    course_csv: Path | None = None,
 ) -> dict[str, Any]:
     examples = list(examples)
     assignments = grouped_split_names(examples, validation_percent)
@@ -287,5 +288,11 @@ def write_jsonl(
         "input_files": [path.name for path in sorted(raw_data_dir.iterdir()) if path.is_file()],
         "reference_documents": ["system_prompt.md", "THOK_NATH_GRAMMAR_RULES.md"],
     }
+    if course_csv is not None:
+        from .course import summarize_course
+
+        with course_csv.open("rb") as handle:
+            digest = hashlib.file_digest(handle, "sha256").hexdigest()
+        manifest["course_csv"] = {"path": str(course_csv), "sha256": digest, **summarize_course(course_csv)}
     (target_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest

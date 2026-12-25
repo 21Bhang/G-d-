@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW_DATA_DIR = ROOT / ".data" / "raw"
+DEFAULT_COURSE_CSV = ROOT / ".data" / "english_to_nuer.csv"
 ARTIFACTS_DIR = ROOT / ".data" / "artifacts"
 DEFAULT_DATASET_DIR = ARTIFACTS_DIR / "sft"
 DEFAULT_ADAPTER_DIR = ARTIFACTS_DIR / "adapter"
