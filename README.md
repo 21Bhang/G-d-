@@ -120,6 +120,10 @@ The LoRA adapter, tokenizer, and the exact base-model reference are saved in `.d
 
 ## Run the local assistant
 
+### Offline setup
+
+With a completed adapter and internet access, run `python -m godeng.offline --adapter-dir PATH --download` to cache its base model. Keep the complete adapter directory, tokenizer and raw data on the machine. Then check the cache without downloading with `python -m godeng.offline --adapter-dir PATH`. In Git Bash, set `export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1`, disconnect the network, and run `godeng-serve --adapter-dir PATH` followed by `python -m godeng.chat` in another terminal. Cached weights and access to the original model must already be available. This check does not replace an end-to-end offline inference test with your actual adapter.
+
 ```powershell
 godeng-serve
 ```
