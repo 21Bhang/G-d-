@@ -38,7 +38,9 @@ def read_corrections(path: Path) -> dict[str, dict]:
     return records
 
 
-def submit(path: Path, english: str, nuer: str, permission: bool) -> str:
+def submit(path: Path, english: str, nuer: str, permission: bool, kind: str = "translation") -> str:
+    if kind not in {"translation", "article", "post", "comment"}:
+        raise ValueError("Unsupported example kind.")
     english, nuer = clean_text(english), clean_text(nuer)
     if not english or not nuer:
         raise ValueError("Both English and Nuer text are required.")
@@ -46,7 +48,7 @@ def submit(path: Path, english: str, nuer: str, permission: bool) -> str:
         raise ValueError("Permission to use this translation for training is required.")
     record_id = uuid.uuid4().hex
     append_event(path, {"event": "submission", "id": record_id, "english": english, "nuer": nuer,
-                        "training_permission": True, "created_at": datetime.now(timezone.utc).isoformat()})
+                        "kind": kind, "training_permission": True, "created_at": datetime.now(timezone.utc).isoformat()})
     return record_id
 
 
@@ -71,6 +73,7 @@ def main() -> None:
     add.add_argument("--english", required=True)
     add.add_argument("--nuer", required=True)
     add.add_argument("--permission", action="store_true", help="Confirm permission for model training")
+    add.add_argument("--kind", choices=("translation", "article", "post", "comment"), default="translation", help="For writing, --english is the writing request")
     commands.add_parser("list", help="List corrections and review status")
     review = commands.add_parser("approve", help="Approve a correction after review")
     review.add_argument("id")
@@ -80,7 +83,7 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
     try:
         if args.command == "submit":
-            print(f"Saved pending correction: {submit(args.file, args.english, args.nuer, args.permission)}")
+            print(f"Saved pending correction: {submit(args.file, args.english, args.nuer, args.permission, args.kind)}")
         elif args.command == "approve":
             approve(args.file, args.id, args.reviewer)
             print(f"Approved correction: {args.id}")

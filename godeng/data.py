@@ -162,12 +162,16 @@ def build_examples(raw_dir: Path = RAW_DATA_DIR, feedback_file: Path | None = No
     examples: list[TrainingExample] = []
     seen: dict[tuple[str, str], TrainingExample] = {}
     pairs = list(english_nuer_pairs(raw_dir, include_provenance=True))
+    writing_records = []
     if feedback_file is not None:
         from .feedback import read_corrections
 
         for record in read_corrections(feedback_file).values():
             if record.get("status") == "approved" and record.get("training_permission") is True:
-                pairs.append((record["english"], record["nuer"], f"community correction {record['id']}", "Contributor permission for training", {"source": "community correction", "id": record["id"], "reviewer": record["reviewer"]}))
+                if record.get("kind", "translation") == "translation":
+                    pairs.append((record["english"], record["nuer"], f"community correction {record['id']}", "Contributor permission for training", {"source": "community correction", "id": record["id"], "reviewer": record["reviewer"]}))
+                elif record.get("kind") in {"article", "post", "comment"}:
+                    writing_records.append(record)
     for pair in pairs:
         english, nuer, source, license_name = pair[:4]
         provenance = pair[4] if len(pair) > 4 else {"source": source, "license": license_name}
@@ -186,6 +190,17 @@ def build_examples(raw_dir: Path = RAW_DATA_DIR, feedback_file: Path | None = No
                 seen[key] = example
             elif provenance not in seen[key].provenance:
                 seen[key].provenance.append(provenance)
+    for record in writing_records:
+        prompt = record["english"]
+        answer = record["nuer"]
+        key = (prompt.casefold(), answer.casefold())
+        provenance = {"source": "community writing", "id": record["id"], "reviewer": record["reviewer"], "kind": record["kind"]}
+        if key not in seen:
+            example = _record(prompt, answer, f"community writing {record['id']}", "Contributor permission for training", f"writing_{record['kind']}")
+            examples.append(example)
+            seen[key] = example
+        if provenance not in seen[key].provenance:
+            seen[key].provenance.append(provenance)
     return examples
 
 
