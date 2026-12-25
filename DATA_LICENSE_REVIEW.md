@@ -11,3 +11,5 @@ This inventory records what was found in the local files; it is not a grant of r
 | Community corrections | Contributors explicitly confirm permission for training when submitting a correction. | Establish that the contributor can grant permission and document any separate rights needed for publication or model distribution. |
 
 The dataset builder's generic fallback labels are placeholders, not proof of permission. Existing provenance fields help locate sources but do not replace a rights review. Issue #5 remains open until the missing source-specific terms and permissions have been verified.
+
+Run `python -m godeng.license_audit` to inventory the claims, URLs and citations currently recorded in the local JSON files. The report does not decide whether a licence permits training or redistribution; check each original work and obtain any needed permissions.
