@@ -124,6 +124,8 @@ The LoRA adapter, tokenizer, and the exact base-model reference are saved in `.d
 godeng-serve
 ```
 
+In another terminal, activate the same environment and run `python -m godeng.chat` to send Nuer or English prompts to the running API. Use `/clear` to reset chat history and `quit` to exit. A trained adapter is required to start the API.
+
 It listens only on `127.0.0.1:8000`. Test it in another terminal:
 
 ```powershell
