@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from godeng.course import course_pairs, read_course, summarize_course
-from godeng.data import build_examples
+from godeng.data import build_examples, write_jsonl
 
 
 class CourseTests(unittest.TestCase):
@@ -37,3 +37,7 @@ class CourseTests(unittest.TestCase):
             self.assertEqual(len(examples), 3)
             self.assertEqual({p["file"] for p in examples[0].provenance}, {"existing.json", "course.csv"})
             self.assertTrue(all(example.messages[-1]["content"] for example in examples))
+            manifest = write_jsonl(examples, Path(directory) / "output", raw_data_dir=Path(directory), course_csv=path)
+            self.assertEqual(manifest["course_csv"]["rows"], 2)
+            self.assertEqual(manifest["course_csv"]["unanswered"], 1)
+            self.assertEqual(len(manifest["course_csv"]["sha256"]), 64)
