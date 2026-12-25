@@ -13,6 +13,7 @@ class TranslationTests(unittest.TestCase):
             translator = Translator(Path(directory), Path(directory))
             matches, _ = translator.translate("  GOOD morning ")
             self.assertEqual(matches, [("Malɛ kɛ runwaŋ", "sample")])
+            self.assertEqual(translator.translate("Malɛ kɛ runwaŋ", "nuer-en")[0], [("Good morning", "sample")])
             matches, status = translator.translate("An unfamiliar sentence")
             self.assertFalse(matches)
             self.assertIn("trained model", status)

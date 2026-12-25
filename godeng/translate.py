@@ -36,11 +36,15 @@ class Translator:
         self.adapter_dir = adapter_dir
         self.feedback_file = feedback_file
         self.pairs: dict[str, list[tuple[str, str]]] = {}
+        self.reverse_pairs: dict[str, list[tuple[str, str]]] = {}
         self.headwords: dict[str, list[tuple[str, str]]] = {}
         for english, nuer, source, _ in english_nuer_pairs(raw_dir):
             results = self.pairs.setdefault(lookup_key(english), [])
             if not any(answer == nuer for answer, _ in results):
                 results.append((nuer, source))
+            reverse = self.reverse_pairs.setdefault(lookup_key(nuer), [])
+            if not any(answer == english for answer, _ in reverse):
+                reverse.append((english, source))
             for word in dictionary_headwords(english, source):
                 entries = self.headwords.setdefault(lookup_key(word), [])
                 if not any(answer == nuer for answer, _ in entries):
@@ -48,19 +52,22 @@ class Translator:
         self.model = None
         self.glossary = None
 
-    def translate(self, text: str) -> tuple[list[tuple[str, str]], str]:
+    def translate(self, text: str, direction: str = "en-nuer") -> tuple[list[tuple[str, str]], str]:
         text = clean_text(text)
         if not text:
             return [], "Please enter English text."
-        approved = [(item["nuer"], f"community correction, reviewed by {item['reviewer']}")
+        if direction not in {"en-nuer", "nuer-en"}:
+            raise ValueError("Unsupported translation direction")
+        source_field, target_field = ("english", "nuer") if direction == "en-nuer" else ("nuer", "english")
+        approved = [(item[target_field], f"community correction, reviewed by {item['reviewer']}")
                     for item in read_corrections(self.feedback_file).values()
-                    if item.get("status") == "approved" and lookup_key(item["english"]) == lookup_key(text)]
+                    if item.get("status") == "approved" and lookup_key(item[source_field]) == lookup_key(text)]
         if approved:
             return approved, "Reviewed community translation"
-        matches = self.pairs.get(lookup_key(text), [])
+        matches = (self.pairs if direction == "en-nuer" else self.reverse_pairs).get(lookup_key(text), [])
         if matches:
             return matches, "Matches from the bilingual corpus (ignoring capitalization and final punctuation)"
-        matches = self.headwords.get(lookup_key(text), [])
+        matches = self.headwords.get(lookup_key(text), []) if direction == "en-nuer" else []
         if matches:
             return matches, "Dictionary headword matches; check context and meaning"
         if not (self.adapter_dir / "training_config.json").is_file():
@@ -72,17 +79,17 @@ class Translator:
             self.model = LocalGenerator(self.adapter_dir)
             self.glossary = VerifiedGlossary(self.raw_dir)
         answer = self.model.generate(
-            GenerationRequest(prompt=f"Translate into Nuer: {text}", content_type="translation", temperature=0),
+            GenerationRequest(prompt=f"Translate into {'Nuer' if direction == 'en-nuer' else 'English'}: {text}", content_type="translation", target_language="nuer" if direction == "en-nuer" else "english", temperature=0),
             self.glossary.context(text),
         )
         return ([(answer, "trained model")] if answer else []), "Model-generated translation; review with a Nuer speaker."
 
 
-def show(translator: Translator, text: str) -> bool:
-    matches, status = translator.translate(text)
+def show(translator: Translator, text: str, direction: str = "en-nuer") -> bool:
+    matches, status = translator.translate(text, direction)
     print(status)
     for nuer, source in matches:
-        print(f"Nuer: {nuer}  [source: {source}]")
+        print(f"{'Nuer' if direction == 'en-nuer' else 'English'}: {nuer}  [source: {source}]")
     return bool(matches)
 
 
@@ -92,25 +99,26 @@ def main() -> None:
     parser.add_argument("--raw-dir", type=Path, default=RAW_DATA_DIR)
     parser.add_argument("--adapter-dir", type=Path, default=DEFAULT_ADAPTER_DIR)
     parser.add_argument("--feedback-file", type=Path, default=DEFAULT_FEEDBACK)
+    parser.add_argument("--direction", choices=("en-nuer", "nuer-en"), default="en-nuer")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     try:
         translator = Translator(args.raw_dir, args.adapter_dir, args.feedback_file)
         if args.text is not None:
-            if not show(translator, args.text):
+            if not show(translator, args.text, args.direction):
                 raise SystemExit(1)
             return
-        print("English to Nuer. Type quit to exit.")
+        print(f"{'English to Nuer' if args.direction == 'en-nuer' else 'Nuer to English'}. Type quit to exit.")
         while True:
             try:
-                text = input("English: ")
+                text = input("English: " if args.direction == "en-nuer" else "Nuer: ")
             except (EOFError, KeyboardInterrupt):
                 print()
                 break
             if text.strip().casefold() in {"quit", "exit"}:
                 break
-            show(translator, text)
+            show(translator, text, args.direction)
     except (OSError, ValueError) as error:
         raise SystemExit(f"Unable to load translation data: {error}") from error
 

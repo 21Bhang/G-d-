@@ -173,13 +173,14 @@ def build_examples(raw_dir: Path = RAW_DATA_DIR, feedback_file: Path | None = No
         provenance = pair[4] if len(pair) > 4 else {"source": source, "license": license_name}
         # Translation and short writing requests teach the desired English → Nuer path.
         prompts = (
-            (f"Translate this into Nuer: {english}", "translation"),
-            (f"Write this in Nuer: {english}", "writing"),
+            (f"Translate this into Nuer: {english}", nuer, "translation"),
+            (f"Write this in Nuer: {english}", nuer, "writing"),
+            (f"Translate this into English: {nuer}", english, "translation_nuer_to_english"),
         )
-        for prompt, kind in prompts:
-            key = (prompt.casefold(), nuer.casefold())
+        for prompt, answer, kind in prompts:
+            key = (prompt.casefold(), answer.casefold())
             if key not in seen:
-                example = _record(prompt, nuer, source, license_name, kind)
+                example = _record(prompt, answer, source, license_name, kind)
                 example.provenance.append(provenance)
                 examples.append(example)
                 seen[key] = example
@@ -213,9 +214,11 @@ def grouped_split_names(examples: list[TrainingExample], validation_percent: int
     pairs = []
     for example in examples:
         user = example.messages[1]["content"]
-        english = user.split(": ", 1)[-1]
+        input_text = user.split(": ", 1)[-1]
+        english = example.messages[2]["content"] if example.kind == "translation_nuer_to_english" else input_text
+        nuer = input_text if example.kind == "translation_nuer_to_english" else example.messages[2]["content"]
         left = "en:" + clean_text(english).casefold()
-        right = "nuer:" + clean_text(example.messages[2]["content"]).casefold()
+        right = "nuer:" + clean_text(nuer).casefold()
         left_root, right_root = root(left), root(right)
         if left_root != right_root:
             parent[max(left_root, right_root)] = min(left_root, right_root)

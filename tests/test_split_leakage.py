@@ -21,3 +21,9 @@ class SplitLeakageTests(unittest.TestCase):
         other.provenance.append({"book_id": "story-2"})
         for percent in (5, 20, 50, 90):
             self.assertEqual(len(set(grouped_split_names([first, second, other], percent))), 1)
+
+    def test_reverse_translation_stays_with_forward_pair(self):
+        forward = _record("Translate this into Nuer: house", "nuer", "test", "test", "translation")
+        reverse = _record("Translate this into English: nuer", "house", "test", "test", "translation_nuer_to_english")
+        for percent in (5, 20, 50, 90):
+            self.assertEqual(len(set(grouped_split_names([forward, reverse], percent))), 1)

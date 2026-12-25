@@ -13,7 +13,7 @@ class ProvenanceTests(unittest.TestCase):
         ]
         with patch("godeng.data.english_nuer_pairs", return_value=iter(rows)):
             examples = build_examples(Path("unused"))
-        self.assertEqual(len(examples), 2)
+        self.assertEqual(len(examples), 3)
         self.assertEqual(len(examples[0].provenance), 2)
         self.assertEqual(examples[0].provenance[1]["url"], "https://example.test")
 
