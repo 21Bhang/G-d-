@@ -152,7 +152,7 @@ def _record(user: str, assistant: str, source: str, license_name: str, kind: str
     )
 
 
-def build_examples(raw_dir: Path = RAW_DATA_DIR, feedback_file: Path | None = None) -> list[TrainingExample]:
+def build_examples(raw_dir: Path = RAW_DATA_DIR, feedback_file: Path | None = None, course_csv: Path | None = None) -> list[TrainingExample]:
     """Make bidirectional translation/instruction examples, then exact-deduplicate them.
 
     No artificial articles are created here: the corpus does not contain enough
@@ -162,6 +162,10 @@ def build_examples(raw_dir: Path = RAW_DATA_DIR, feedback_file: Path | None = No
     examples: list[TrainingExample] = []
     seen: dict[tuple[str, str], TrainingExample] = {}
     pairs = list(english_nuer_pairs(raw_dir, include_provenance=True))
+    if course_csv is not None:
+        from .course import course_pairs
+
+        pairs.extend(course_pairs(course_csv))
     writing_records = []
     if feedback_file is not None:
         from .feedback import read_corrections
@@ -253,7 +257,8 @@ def grouped_split_names(examples: list[TrainingExample], validation_percent: int
 
 
 def write_jsonl(
-    examples: Iterable[TrainingExample], target_dir: Path, validation_percent: int = 5, raw_data_dir: Path = RAW_DATA_DIR
+    examples: Iterable[TrainingExample], target_dir: Path, validation_percent: int = 5, raw_data_dir: Path = RAW_DATA_DIR,
+    course_csv: Path | None = None,
 ) -> dict[str, Any]:
     examples = list(examples)
     assignments = grouped_split_names(examples, validation_percent)
@@ -283,5 +288,11 @@ def write_jsonl(
         "input_files": [path.name for path in sorted(raw_data_dir.iterdir()) if path.is_file()],
         "reference_documents": ["system_prompt.md", "THOK_NATH_GRAMMAR_RULES.md"],
     }
+    if course_csv is not None:
+        from .course import summarize_course
+
+        with course_csv.open("rb") as handle:
+            digest = hashlib.file_digest(handle, "sha256").hexdigest()
+        manifest["course_csv"] = {"path": str(course_csv), "sha256": digest, **summarize_course(course_csv)}
     (target_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest

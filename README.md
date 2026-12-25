@@ -91,6 +91,8 @@ The training command still starts from the base model and requires appropriate h
 
 The raw files are not tracked in Git. On a fresh clone, copy the original data into `.data/raw/`, preserving the filenames: `unified_dictionary.json`, `english_nuer_indexed.json`, `examples.json`, `grammar.json`, `asb_corpus.json`, `elb_vocabulary.json`, `elb_conversation.json`, `elb_grammar.json`, `elb_structures.json`, `system_prompt.md`, and `THOK_NATH_GRAMMAR_RULES.md`. Alternatively, supply their directory with `--raw-dir PATH`. Preparation checks for missing files before writing output.
 
+If `.data/english_to_nuer.csv` exists, dataset preparation and the terminal translator include it automatically. To use a different file, pass `--course-csv PATH`; to exclude it, pass `--no-course`. Inspect the CSV without modifying it with `python -m godeng.course .data/english_to_nuer.csv`. The original 47 unanswered exercise rows remain in the CSV and are omitted from bilingual training pairs and lookups. The generated dataset manifest records a SHA-256 fingerprint, row counts, lesson counts and category counts. Course licence and permission claims remain unverified; see `DATA_LICENSE_REVIEW.md` before distributing data or model weights.
+
 ```powershell
 godeng-prepare
 # or: python -m godeng.prepare
