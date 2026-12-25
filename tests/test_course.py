@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from godeng.course import course_pairs, read_course, summarize_course
 from godeng.data import build_examples, write_jsonl
+from godeng.translate import Translator
 
 
 class CourseTests(unittest.TestCase):
@@ -41,3 +42,8 @@ class CourseTests(unittest.TestCase):
             self.assertEqual(manifest["course_csv"]["rows"], 2)
             self.assertEqual(manifest["course_csv"]["unanswered"], 1)
             self.assertEqual(len(manifest["course_csv"]["sha256"]), 64)
+            with patch("godeng.translate.english_nuer_pairs", return_value=iter([])):
+                translator = Translator(Path(directory), Path(directory), Path(directory) / "feedback.jsonl", path)
+            self.assertEqual(translator.translate("Hi")[0][0][0], "Malɛ")
+            self.assertEqual(translator.translate("Malɛ", "nuer-en")[0][0][0], "Hi")
+            self.assertFalse(translator.translate("Fill blank")[0])
