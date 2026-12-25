@@ -28,6 +28,7 @@ godeng-prepare = "godeng.prepare:main"
 godeng-train = "godeng.train:main"
 godeng-serve = "godeng.api:main"
 godeng-translate = "godeng.translate:main"
+godeng-chat = "godeng.chat:main"
 
 [tool.setuptools.packages.find]
 include = ["godeng*"]
