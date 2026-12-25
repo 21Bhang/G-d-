@@ -27,6 +27,7 @@ class GenerationRequest(BaseModel):
     max_new_tokens: int = Field(default=300, ge=16, le=1_024)
     temperature: float = Field(default=0.35, ge=0, le=1.5)
     history: list[ChatMessage] = Field(default_factory=list, max_length=20, description="Previous messages, oldest first")
+    target_language: Literal["nuer", "english"] = "nuer"
 
 
 def validate_context_length(input_tokens: int, output_tokens: int, model_limit: int | None, tokenizer_limit: int | None) -> None:
@@ -76,7 +77,8 @@ class LocalGenerator:
         self.torch = torch
 
     def generate(self, request: GenerationRequest, references: str) -> str:
-        task = f"Create a {request.content_type} in Nuer." if request.content_type != "general" else "Answer the request in Nuer."
+        language = "English" if request.target_language == "english" else "Nuer"
+        task = f"Create a {request.content_type} in {language}." if request.content_type != "general" else f"Answer the request in {language}."
         user = f"{task}\nRequest: {request.prompt}\n\nVerified terminology (use only when it fits):\n{references}"
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         messages.extend(message.model_dump() for message in request.history)
@@ -139,7 +141,7 @@ def create_app(adapter_dir: Path = DEFAULT_ADAPTER_DIR) -> FastAPI:
             raise HTTPException(422, str(error)) from error
         if not answer:
             raise HTTPException(502, "The local model returned no text")
-        return {"text": answer, "language": "nuer", "model": "Gɔdɛŋ"}
+        return {"text": answer, "language": request.target_language, "model": "Gɔdɛŋ"}
 
     return app
 

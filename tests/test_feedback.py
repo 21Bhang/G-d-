@@ -26,7 +26,7 @@ class FeedbackTests(unittest.TestCase):
                 self.assertEqual(translator.translate("hello")[0][0][0], "Malɛ")
             with patch("godeng.data.english_nuer_pairs", return_value=iter([])):
                 examples = build_examples(root, path)
-                self.assertEqual(len(examples), 2)
+                self.assertEqual(len(examples), 3)
                 self.assertEqual(examples[0].messages[-1]["content"], "Malɛ")
 
 
