@@ -7,8 +7,9 @@ import re
 import sys
 from pathlib import Path
 
-from .config import DEFAULT_ADAPTER_DIR, RAW_DATA_DIR
+from .config import DEFAULT_ADAPTER_DIR, DEFAULT_COURSE_CSV, RAW_DATA_DIR
 from .data import clean_text, english_nuer_pairs
+from .course import course_pairs
 from .feedback import DEFAULT_FEEDBACK, read_corrections
 
 PART_OF_SPEECH = re.compile(r"\s+(?:n|noun|v|verb|adj|adjective|adv|adverb|pron|pronoun|prep|preposition)\.?$", re.IGNORECASE)
@@ -31,14 +32,17 @@ def dictionary_headwords(english: str, source: str) -> list[str]:
 
 
 class Translator:
-    def __init__(self, raw_dir: Path = RAW_DATA_DIR, adapter_dir: Path = DEFAULT_ADAPTER_DIR, feedback_file: Path = DEFAULT_FEEDBACK) -> None:
+    def __init__(self, raw_dir: Path = RAW_DATA_DIR, adapter_dir: Path = DEFAULT_ADAPTER_DIR, feedback_file: Path = DEFAULT_FEEDBACK, course_csv: Path | None = None) -> None:
         self.raw_dir = raw_dir
         self.adapter_dir = adapter_dir
         self.feedback_file = feedback_file
         self.pairs: dict[str, list[tuple[str, str]]] = {}
         self.reverse_pairs: dict[str, list[tuple[str, str]]] = {}
         self.headwords: dict[str, list[tuple[str, str]]] = {}
-        for english, nuer, source, _ in english_nuer_pairs(raw_dir):
+        pairs = list(english_nuer_pairs(raw_dir))
+        if course_csv is not None:
+            pairs.extend(pair[:4] for pair in course_pairs(course_csv))
+        for english, nuer, source, _ in pairs:
             results = self.pairs.setdefault(lookup_key(english), [])
             if not any(answer == nuer for answer, _ in results):
                 results.append((nuer, source))
@@ -100,11 +104,15 @@ def main() -> None:
     parser.add_argument("--adapter-dir", type=Path, default=DEFAULT_ADAPTER_DIR)
     parser.add_argument("--feedback-file", type=Path, default=DEFAULT_FEEDBACK)
     parser.add_argument("--direction", choices=("en-nuer", "nuer-en"), default="en-nuer")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--course-csv", type=Path, help="Path to English–Nuer course CSV")
+    group.add_argument("--no-course", action="store_true", help="Exclude the default course CSV")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     try:
-        translator = Translator(args.raw_dir, args.adapter_dir, args.feedback_file)
+        course = None if args.no_course else (args.course_csv or (DEFAULT_COURSE_CSV if DEFAULT_COURSE_CSV.is_file() else None))
+        translator = Translator(args.raw_dir, args.adapter_dir, args.feedback_file, course)
         if args.text is not None:
             if not show(translator, args.text, args.direction):
                 raise SystemExit(1)
