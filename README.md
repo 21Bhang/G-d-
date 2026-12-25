@@ -152,6 +152,8 @@ For a follow-up, send up to 20 previous messages in `history`, oldest first, wit
 
 ## Data care
 
+To prepare a held-out set for Nuer-speaker evaluation, run `python -m godeng.evaluate --validation .data/artifacts/sft-reviewed/validation.jsonl --output .data/artifacts/review-set.jsonl`. Fill in actual model outputs and have reviewers record accuracy, fluency, suitability, and notes. The export contains reference material and does not itself generate responses or ratings; retain source permissions and protect review data.
+
 - Gɔdɛŋ preserves source and licence information in each prepared record. Review and respect the source licences before publishing a trained adapter.
 - Ask Nuer speakers to evaluate generated long-form writing. The model can still make grammatical or cultural mistakes, particularly beyond the supplied data.
 - The API supplies matching dictionary entries as context and tells the model not to invent unknown terms. This reduces errors; it does not replace human community review for high-stakes text.
