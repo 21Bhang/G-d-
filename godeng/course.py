@@ -8,6 +8,7 @@ import json
 from collections import Counter
 from pathlib import Path
 from typing import Iterator
+from urllib.parse import urlencode
 
 COURSE_COLUMNS = ("topic_id", "category", "lesson_title", "item_number", "english", "nuer")
 
@@ -34,6 +35,23 @@ def summarize_course(path: Path) -> dict:
         "unanswered": sum(not row["nuer"].strip() for row in rows),
         "categories": dict(Counter(row["category"].strip() for row in rows)),
     }
+
+
+def course_pairs(path: Path) -> Iterator[tuple]:
+    """Yield answered bilingual rows with source metadata for dataset preparation."""
+    from .data import clean_text
+
+    for row in read_course(path):
+        english, nuer = clean_text(row["english"]), clean_text(row["nuer"])
+        if not nuer:
+            continue
+        source = "Ethio Language Box course CSV"
+        license_name = "Not verified; review source permissions"
+        url = "https://ethiolanguagebox.com/learn?" + urlencode({"from": "English", "language": "Nuer", "topic": row["topic_id"].strip()})
+        provenance = {"file": path.name, "source": source, "license": license_name, "url": url,
+                      "topic_id": row["topic_id"].strip(), "category": row["category"].strip(),
+                      "lesson_title": row["lesson_title"].strip(), "item_number": row["item_number"].strip()}
+        yield english, nuer, source, license_name, provenance
 
 
 def main() -> None:

@@ -152,7 +152,7 @@ def _record(user: str, assistant: str, source: str, license_name: str, kind: str
     )
 
 
-def build_examples(raw_dir: Path = RAW_DATA_DIR, feedback_file: Path | None = None) -> list[TrainingExample]:
+def build_examples(raw_dir: Path = RAW_DATA_DIR, feedback_file: Path | None = None, course_csv: Path | None = None) -> list[TrainingExample]:
     """Make bidirectional translation/instruction examples, then exact-deduplicate them.
 
     No artificial articles are created here: the corpus does not contain enough
@@ -162,6 +162,10 @@ def build_examples(raw_dir: Path = RAW_DATA_DIR, feedback_file: Path | None = No
     examples: list[TrainingExample] = []
     seen: dict[tuple[str, str], TrainingExample] = {}
     pairs = list(english_nuer_pairs(raw_dir, include_provenance=True))
+    if course_csv is not None:
+        from .course import course_pairs
+
+        pairs.extend(course_pairs(course_csv))
     writing_records = []
     if feedback_file is not None:
         from .feedback import read_corrections
