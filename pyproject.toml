@@ -32,3 +32,6 @@ godeng-chat = "godeng.chat:main"
 
 [tool.setuptools.packages.find]
 include = ["godeng*"]
+
+[tool.setuptools.package-data]
+godeng = ["web/*.html"]
