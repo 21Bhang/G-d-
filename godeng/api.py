@@ -5,15 +5,19 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from .config import DEFAULT_ADAPTER_DIR, SYSTEM_PROMPT
 from .retrieval import VerifiedGlossary, grammar_reference, source_system_prompt
+
+LOOKUP_REQUEST = re.compile(r"^(?:what is|how do you say|translate)\s+(.+?)(?:\s+(?:in|into)\s+(?:nuer|thok naath))?[?.!]*$", re.IGNORECASE)
 
 
 class ChatMessage(BaseModel):
@@ -106,14 +110,22 @@ def create_app(adapter_dir: Path = DEFAULT_ADAPTER_DIR) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         state["glossary"] = VerifiedGlossary()
-        state["generator"] = LocalGenerator(adapter_dir)
+        try:
+            state["generator"] = LocalGenerator(adapter_dir)
+        except RuntimeError as error:
+            state["generator"] = None
+            state["model_error"] = str(error)
         yield
 
     app = FastAPI(title="Gɔdɛŋ", description="A local Nuer writing assistant", version="0.1.0", lifespan=lifespan)
 
     @app.get("/health")
     def health() -> dict[str, str]:
-        return {"status": "ready", "name": "Gɔdɛŋ", "mode": "local"}
+        return {"status": "ready", "name": "Gɔdɛŋ", "mode": "model" if state.get("generator") else "corpus"}
+
+    @app.get("/", response_class=HTMLResponse)
+    def home() -> str:
+        return (Path(__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
 
     @app.get("/v1/glossary")
     def glossary(query: str) -> dict[str, object]:
@@ -142,6 +154,39 @@ def create_app(adapter_dir: Path = DEFAULT_ADAPTER_DIR) -> FastAPI:
         if not answer:
             raise HTTPException(502, "The local model returned no text")
         return {"text": answer, "language": request.target_language, "model": "Gɔdɛŋ"}
+
+    @app.post("/v1/chat")
+    def chat(request: GenerationRequest) -> dict[str, str]:
+        generator, finder = state.get("generator"), state.get("glossary")
+        if generator is not None and isinstance(finder, VerifiedGlossary):
+            try:
+                answer = generator.generate(request, finder.context(request.prompt))
+            except ValueError as error:
+                raise HTTPException(422, str(error)) from error
+            if not answer:
+                raise HTTPException(502, "The model returned no text")
+            return {"text": answer, "mode": "model", "source": "Gɔdɛŋ model"}
+        from .config import DEFAULT_COURSE_CSV
+        from .translate import Translator
+
+        try:
+            translator = state.get("translator")
+            if translator is None:
+                translator = Translator(adapter_dir=adapter_dir, course_csv=DEFAULT_COURSE_CSV if DEFAULT_COURSE_CSV.is_file() else None, use_model=False)
+                state["translator"] = translator
+            direction = "nuer-en" if request.target_language == "english" else "en-nuer"
+            matches, status = translator.translate(request.prompt, direction)
+            if not matches and direction == "en-nuer":
+                lookup = LOOKUP_REQUEST.fullmatch(request.prompt.strip())
+                if lookup and len(lookup.group(1).split()) <= 3:
+                    matches, status = translator.translate(lookup.group(1), direction)
+        except (OSError, ValueError) as error:
+            raise HTTPException(503, f"The local language data could not be loaded: {error}") from error
+        if not matches:
+            return {"text": "I couldn’t find an exact match in the local Nuer data. The writing model has not been trained yet, so I can’t reliably generate a new translation or response.", "mode": "corpus", "source": "No corpus match"}
+        answer = "\n".join(value for value, _ in matches[:5])
+        sources = ", ".join(dict.fromkeys(source for _, source in matches[:5]))
+        return {"text": answer, "mode": "corpus", "source": f"{status} · {sources}"}
 
     return app
 

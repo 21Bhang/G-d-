@@ -2,6 +2,17 @@
 
 Gɔdɛŋ is a Python training and local-serving project for Thok Naath (Nuer). The name is the requested **GODENG** rendered with Nuer orthographic letters (`ɔ`, `ɛ`, `ŋ`); it is a project name, not a claimed dictionary translation.
 
+## Start the web chat
+
+In Git Bash, from this folder:
+
+```bash
+source .venv312/Scripts/activate
+python -m godeng.api
+```
+
+Open **http://127.0.0.1:8000**. The interface and API run together in one Python process. If a trained adapter is available, the chat uses it; otherwise the chat clearly labels exact matches from the local corpus and explains when it cannot generate a response. Conversations are stored in your browser on this device, not on the server. The local `.data/raw` files are required for corpus mode.
+
 It replaces the previous hard-coded TypeScript response templates with a reproducible language-model workflow:
 
 1. Builds an auditable Unicode-safe Nuer/English instruction dataset from `.data/raw`.
@@ -98,7 +109,7 @@ godeng-prepare
 # or: python -m godeng.prepare
 ```
 
-This creates ignored files under `.data/artifacts/sft/`:
+This creates local files under `.data/artifacts/sft/`:
 
 - `train.jsonl` and `validation.jsonl` — chat records containing a system instruction, English request, and Nuer answer.
 - `manifest.json` — example counts and source attribution.
@@ -132,7 +143,7 @@ With a completed adapter and internet access, run `python -m godeng.offline --ad
 godeng-serve
 ```
 
-In another terminal, activate the same environment and run `python -m godeng.chat` to send Nuer or English prompts to the running API. Use `/clear` to reset chat history and `quit` to exit. A trained adapter is required to start the API.
+In another terminal, activate the same environment and run `python -m godeng.chat` to send Nuer or English prompts to the running API. Use `/clear` to reset chat history and `quit` to exit. The terminal chat requires a trained adapter; the browser interface can also use corpus lookup.
 
 It listens only on `127.0.0.1:8000`. Test it in another terminal:
 

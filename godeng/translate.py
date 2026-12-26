@@ -32,10 +32,11 @@ def dictionary_headwords(english: str, source: str) -> list[str]:
 
 
 class Translator:
-    def __init__(self, raw_dir: Path = RAW_DATA_DIR, adapter_dir: Path = DEFAULT_ADAPTER_DIR, feedback_file: Path = DEFAULT_FEEDBACK, course_csv: Path | None = None) -> None:
+    def __init__(self, raw_dir: Path = RAW_DATA_DIR, adapter_dir: Path = DEFAULT_ADAPTER_DIR, feedback_file: Path = DEFAULT_FEEDBACK, course_csv: Path | None = None, use_model: bool = True) -> None:
         self.raw_dir = raw_dir
         self.adapter_dir = adapter_dir
         self.feedback_file = feedback_file
+        self.use_model = use_model
         self.pairs: dict[str, list[tuple[str, str]]] = {}
         self.reverse_pairs: dict[str, list[tuple[str, str]]] = {}
         self.headwords: dict[str, list[tuple[str, str]]] = {}
@@ -74,7 +75,7 @@ class Translator:
         matches = self.headwords.get(lookup_key(text), []) if direction == "en-nuer" else []
         if matches:
             return matches, "Dictionary headword matches; check context and meaning"
-        if not (self.adapter_dir / "training_config.json").is_file():
+        if not self.use_model or not (self.adapter_dir / "training_config.json").is_file():
             return [], "No exact match in the corpus. A trained model is required to translate new sentences."
         from .api import GenerationRequest, LocalGenerator
         from .retrieval import VerifiedGlossary

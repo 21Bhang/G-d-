@@ -44,3 +44,27 @@ class ApiIntegrationTests(unittest.TestCase):
                 self.assertEqual(client.post("/v1/generate", json={"prompt": ""}).status_code, 422)
                 self.assertEqual(client.post("/v1/generate", json={"prompt": "too long"}).status_code, 422)
                 self.assertEqual(client.post("/v1/generate", json={"prompt": "empty"}).status_code, 502)
+                response = client.post("/v1/chat", json={"prompt": "hello"})
+                self.assertEqual(response.json()["text"], "test answer")
+                self.assertEqual(response.json()["mode"], "model")
+
+    def test_web_chat_starts_without_a_trained_adapter(self):
+        class FakeTranslator:
+            def __init__(self, **kwargs):
+                pass
+
+            def translate(self, text, direction):
+                if text == "hello":
+                    return [("Malɛ", "test source")], "Corpus match"
+                return [], "No match"
+
+        with patch("godeng.api.VerifiedGlossary", FakeGlossary), patch("godeng.api.LocalGenerator", side_effect=RuntimeError("no adapter")), patch("godeng.translate.Translator", FakeTranslator):
+            with TestClient(create_app(Path("unused"))) as client:
+                self.assertEqual(client.get("/health").json()["mode"], "corpus")
+                self.assertIn("Gɔdɛŋ", client.get("/").text)
+                response = client.post("/v1/chat", json={"prompt": "hello"})
+                self.assertEqual(response.json()["text"], "Malɛ")
+                self.assertEqual(response.json()["mode"], "corpus")
+                self.assertIn("test source", response.json()["source"])
+                self.assertEqual(client.post("/v1/chat", json={"prompt": "what is hello in Nuer?"}).json()["text"], "Malɛ")
+                self.assertIn("not been trained", client.post("/v1/chat", json={"prompt": "new sentence"}).json()["text"])
